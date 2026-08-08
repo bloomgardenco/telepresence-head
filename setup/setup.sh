@@ -10,9 +10,17 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 USER_NAME="$(whoami)"
 
-echo "== 1/6 apt packages =="
+echo "== 1/6 Node.js =="
+# Bookworm's own nodejs package is 18.x, which is past end of life. Take it
+# from NodeSource instead, whose package bundles npm — installing Debian's
+# separate npm alongside it conflicts.
 sudo apt-get update
-sudo apt-get install -y nodejs npm
+node_major="$(node -v 2>/dev/null | sed -n 's/^v\([0-9]*\).*/\1/p' || true)"
+if [ -z "$node_major" ] || [ "$node_major" -lt 20 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+  sudo apt-get install -y nodejs
+fi
+echo "  node $(node -v), npm $(npm -v)"
 
 echo "== 2/6 Tailscale =="
 if ! command -v tailscale >/dev/null; then
