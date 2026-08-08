@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Source of truth for the app icons. The PNGs beside it are rendered
+       from this file; see the note in README. Full-bleed square with no
+       rounding of its own — iOS and Android apply their own mask, and the
+       lens sits well inside the maskable safe zone. -->
+  <rect width="512" height="512" fill="#0b100d"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#2f7d4f" stroke-width="28"/>
+  <circle cx="256" cy="256" r="86" fill="#2f7d4f"/>
+  <circle cx="220" cy="220" r="26" fill="#7fd0a2"/>
+</svg>

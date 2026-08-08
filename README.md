@@ -30,7 +30,7 @@ architecture.
 | Path | What |
 |---|---|
 | `server/` | Node signaling + static file server (dep: `ws`) |
-| `public/` | The single call page, both roles (`?role=robot` / `?role=remote`) |
+| `public/` | The single call page, both roles (`?role=robot` / `?role=remote`), plus the PWA manifest and icons |
 | `setup/setup.sh` | One-shot idempotent install on the Pi |
 | `setup/smoke-test.sh` | Hardware check — run first on build day |
 | `setup/camera-fallback.sh` | v4l2loopback virtual webcam, if Chromium can't see the CSI camera |
@@ -59,6 +59,9 @@ Full detail, failure branches, and time-boxes: [`docs/RUNBOOK.md`](docs/RUNBOOK.
   ahead of their description are buffered rather than dropped. The kiosk
   recovers by reloading itself; the iPhone shows a Reconnect button (iOS
   needs a fresh gesture for audio anyway).
+- `public/icon.svg` is the icon source; the PNGs beside it are renders of it
+  at 180/192/512 px. iOS needs the PNG `apple-touch-icon` — it will not use
+  an SVG, and with no icon at all it puts a screenshot on the home screen.
 - Later phases (servos, face/voice tracking, navigation) live in a Python
   "body server" on the Pi that consumes DataChannel commands — see the
   architecture discussion in the project notes.
