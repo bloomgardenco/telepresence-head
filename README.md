@@ -36,6 +36,7 @@ architecture.
 | `setup/camera-fallback.sh` | v4l2loopback virtual webcam, if Chromium can't see the CSI camera |
 | `setup/systemd/`, `setup/kiosk.desktop` | Boot-to-call plumbing |
 | `docs/RUNBOOK.md` | **The build-day script. Start here.** |
+| `docs/build-day.html` | The same day as a checkable worksheet — open it in a browser and work down it |
 
 ## Quick start
 

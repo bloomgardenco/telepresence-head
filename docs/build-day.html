@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Telepresence Head — Build Day</title>
+<!--
+  Build-day walkthrough. Standalone: no build step, no dependencies, no network
+  — open it straight from disk on whatever machine is next to the Pi. Progress
+  is kept in localStorage under "tph-buildday-v1".
+
+  docs/RUNBOOK.md is the source of truth for the procedure. This page presents
+  the same day as a worksheet; when the runbook changes, change it here too.
+-->
+</head>
+<body>
+<style>
+  /* ---- tokens: light is the primary palette ---------------------------- */
+  :root {
+    --ground:      #f2f5f1;
+    --face:        #ffffff;
+    --face-sunk:   #e9eee9;
+    --ink:         #16201a;
+    --ink-soft:    #5b6b60;
+    --ink-faint:   #8b9990;
+    --rule:        #d6dfd8;
+    --rule-strong: #b9c6bc;
+    --accent:      #2f7d4f;
+    --accent-deep: #1d5334;
+    --accent-wash: #e4efe7;
+    --warn:        #9a5b12;
+    --warn-wash:   #f7edde;
+    --risk:        #9e3b2c;
+    --risk-wash:   #f8e9e6;
+    --shadow:      0 1px 2px rgba(22, 32, 26, .06), 0 6px 16px -10px rgba(22, 32, 26, .22);
+
+    --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    --font-body: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:      #0b100d;
+      --face:        #141b16;
+      --face-sunk:   #101711;
+      --ink:         #e2eae4;
+      --ink-soft:    #97a89c;
+      --ink-faint:   #6d7d73;
+      --rule:        #253128;
+      --rule-strong: #35473a;
+      --accent:      #57a475;
+      --accent-deep: #7fd0a2;
+      --accent-wash: #16251c;
+      --warn:        #d79a4e;
+      --warn-wash:   #241c10;
+      --risk:        #e07f6c;
+      --risk-wash:   #261512;
+      --shadow:      0 1px 2px rgba(0, 0, 0, .4), 0 6px 18px -12px rgba(0, 0, 0, .7);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:      #0b100d;
+    --face:        #141b16;
+    --face-sunk:   #101711;
+    --ink:         #e2eae4;
+    --ink-soft:    #97a89c;
+    --ink-faint:   #6d7d73;
+    --rule:        #253128;
+    --rule-strong: #35473a;
+    --accent:      #57a475;
+    --accent-deep: #7fd0a2;
+    --accent-wash: #16251c;
+    --warn:        #d79a4e;
+    --warn-wash:   #241c10;
+    --risk:        #e07f6c;
+    --risk-wash:   #261512;
+    --shadow:      0 1px 2px rgba(0, 0, 0, .4), 0 6px 18px -12px rgba(0, 0, 0, .7);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .wrap {
+    max-width: 62rem;
+    margin: 0 auto;
+    padding: 0 1.25rem 5rem;
+  }
+
+  /* ---- progress bar ---------------------------------------------------- */
+  .meterbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--ground) 92%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--rule);
+  }
+  .meterbar__inner {
+    max-width: 62rem;
+    margin: 0 auto;
+    padding: .6rem 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .meterbar__label {
+    font-family: var(--font-mono);
+    font-size: .74rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .meterbar__track {
+    flex: 1;
+    height: 5px;
+    background: var(--face-sunk);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+  }
+  .meterbar__fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width .3s ease;
+  }
+  .btn-reset {
+    font-family: var(--font-mono);
+    font-size: .72rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: .3rem .55rem;
+    cursor: pointer;
+  }
+  .btn-reset:hover { color: var(--ink); border-color: var(--rule-strong); }
+
+  /* ---- masthead -------------------------------------------------------- */
+  .masthead { padding: 3rem 0 2rem; border-bottom: 1px solid var(--rule); }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: .74rem;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 .9rem;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(2rem, 5vw, 2.9rem);
+    line-height: 1.1;
+    letter-spacing: -.01em;
+    margin: 0 0 .9rem;
+    text-wrap: balance;
+  }
+  .standfirst {
+    font-size: 1.06rem;
+    color: var(--ink-soft);
+    max-width: 44rem;
+    margin: 0;
+  }
+
+  /* ---- notes ----------------------------------------------------------- */
+  .note {
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    background: var(--face);
+    border-radius: 0 7px 7px 0;
+    padding: 1rem 1.15rem;
+    margin: 1.75rem 0 0;
+  }
+  .note--risk { border-left-color: var(--risk); background: var(--risk-wash); }
+  .note__title {
+    font-family: var(--font-mono);
+    font-size: .74rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin: 0 0 .4rem;
+  }
+  .note--risk .note__title { color: var(--risk); }
+  .note p { margin: 0; font-size: .95rem; color: var(--ink-soft); }
+  .note p + p { margin-top: .6rem; }
+
+  /* ---- section headers ------------------------------------------------- */
+  .sectionhead {
+    display: flex;
+    align-items: baseline;
+    gap: .85rem;
+    margin: 3.5rem 0 1.5rem;
+    padding-bottom: .6rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .sectionhead h2 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.5rem;
+    margin: 0;
+    letter-spacing: -.01em;
+  }
+  .sectionhead .aside {
+    font-family: var(--font-mono);
+    font-size: .76rem;
+    color: var(--ink-faint);
+    letter-spacing: .04em;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  /* ---- the time-railed step list --------------------------------------- */
+  .step { display: grid; grid-template-columns: 5rem 1fr; gap: 0 1.5rem; }
+  /* Grid children default to min-width:auto, which lets a wide command block
+     stretch the column instead of scrolling inside itself. */
+  .step > * { min-width: 0; }
+  .card { min-width: 0; }
+  .cmd { max-width: 100%; }
+  .step__rail { position: relative; padding-top: 1.35rem; }
+  .step__time {
+    font-family: var(--font-mono);
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--accent-deep);
+    letter-spacing: .02em;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    display: block;
+  }
+  .step__dur {
+    font-family: var(--font-mono);
+    font-size: .68rem;
+    color: var(--ink-faint);
+    text-align: right;
+    display: block;
+    margin-top: .15rem;
+  }
+  /* connector line down the rail */
+  .step__rail::after {
+    content: "";
+    position: absolute;
+    top: 3.1rem;
+    bottom: -1.1rem;
+    right: -1.5rem;
+    width: 1px;
+    background: var(--rule-strong);
+    transform: translateX(.5px);
+  }
+  .step:last-of-type .step__rail::after { display: none; }
+
+  .card {
+    background: var(--face);
+    border: 1px solid var(--rule);
+    border-radius: 9px;
+    padding: 1.35rem 1.5rem;
+    margin-bottom: 1.1rem;
+    box-shadow: var(--shadow);
+  }
+  .card h3 {
+    font-family: var(--font-display);
+    font-size: 1.28rem;
+    font-weight: 600;
+    margin: 0 0 .3rem;
+    letter-spacing: -.005em;
+    text-wrap: balance;
+  }
+  .goal {
+    font-size: .92rem;
+    color: var(--ink-soft);
+    margin: 0 0 1rem;
+  }
+  .card p { margin: 0 0 .85rem; }
+  .card p:last-child { margin-bottom: 0; }
+
+  /* ---- checklists ------------------------------------------------------ */
+  .tasks { list-style: none; margin: 0 0 .25rem; padding: 0; display: flex; flex-direction: column; gap: .1rem; }
+  .tasks li { margin: 0; }
+  .task {
+    display: flex;
+    align-items: flex-start;
+    gap: .7rem;
+    padding: .45rem .55rem;
+    margin-left: -.55rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .12s ease;
+  }
+  .task:hover { background: var(--face-sunk); }
+  .task input {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 0 0 auto;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: .22rem 0 0;
+    border: 1.5px solid var(--rule-strong);
+    border-radius: 4px;
+    background: var(--face);
+    cursor: pointer;
+    position: relative;
+  }
+  .task input:checked { background: var(--accent); border-color: var(--accent); }
+  .task input:checked::after {
+    content: "";
+    position: absolute;
+    left: .34rem; top: .12rem;
+    width: .28rem; height: .58rem;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(42deg);
+  }
+  .task input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .task span { font-size: .95rem; }
+  .task input:checked + span { color: var(--ink-faint); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+  /* ---- command blocks -------------------------------------------------- */
+  .cmd { position: relative; margin: 0 0 .9rem; }
+  .cmd pre {
+    margin: 0;
+    background: var(--face-sunk);
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    padding: .8rem 3.6rem .8rem .9rem;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: .845rem;
+    line-height: 1.65;
+    color: var(--ink);
+    tab-size: 2;
+  }
+  .cmd code { font-family: inherit; }
+  .copy {
+    position: absolute;
+    top: .5rem; right: .5rem;
+    font-family: var(--font-mono);
+    font-size: .68rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    background: var(--face);
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: .22rem .45rem;
+    cursor: pointer;
+  }
+  .copy:hover { color: var(--ink); border-color: var(--rule-strong); }
+  .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .copy[data-done="1"] { color: var(--accent); border-color: var(--accent); }
+
+  kbd, .inline {
+    font-family: var(--font-mono);
+    font-size: .86em;
+    background: var(--face-sunk);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: .06em .32em;
+  }
+
+  /* ---- failure branch -------------------------------------------------- */
+  .branch {
+    border-left: 3px solid var(--warn);
+    background: var(--warn-wash);
+    border-radius: 0 6px 6px 0;
+    padding: .8rem 1rem;
+    margin: 1rem 0 0;
+  }
+  .branch__title {
+    font-family: var(--font-mono);
+    font-size: .7rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--warn);
+    margin: 0 0 .4rem;
+  }
+  .branch p, .branch li { font-size: .9rem; color: var(--ink-soft); margin: 0; }
+  .branch ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .45rem; }
+  .branch .cmd { margin: .7rem 0 0; }
+  .branch .cmd pre { background: var(--face); }
+
+  /* ---- reference table ------------------------------------------------- */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 9px; background: var(--face); }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { text-align: left; padding: .65rem .9rem; border-bottom: 1px solid var(--rule); }
+  th {
+    font-family: var(--font-mono);
+    font-size: .7rem;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    font-weight: 600;
+    background: var(--face-sunk);
+  }
+  tr:last-child td { border-bottom: none; }
+  td code { font-family: var(--font-mono); font-size: .86em; color: var(--accent-deep); white-space: nowrap; }
+
+  a { color: var(--accent-deep); text-underline-offset: .18em; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+  .footer {
+    margin-top: 3.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+    font-size: .85rem;
+    color: var(--ink-faint);
+  }
+
+  @media (max-width: 640px) {
+    .step { grid-template-columns: 1fr; gap: 0; }
+    .step__rail { padding-top: 0; display: flex; align-items: baseline; gap: .6rem; margin-bottom: .4rem; }
+    .step__rail::after { display: none; }
+    .step__time, .step__dur { text-align: left; }
+    .card { padding: 1.1rem 1.15rem; }
+    .meterbar__inner { padding: .55rem 1rem; gap: .7rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+
+<div class="meterbar">
+  <div class="meterbar__inner">
+    <span class="meterbar__label" id="meterLabel">0 / 0 done</span>
+    <div class="meterbar__track"><div class="meterbar__fill" id="meterFill"></div></div>
+    <button class="btn-reset" id="btnReset" type="button">Reset</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">Telepresence Head · Phase 1</p>
+    <h1>Build day: from a boxed Pi to a video call with your family</h1>
+    <p class="standfirst">
+      Work top to bottom. Every block has a goal, the commands, and a way out if it fights you.
+      Your progress saves in this browser, so you can close the tab and come back to it.
+    </p>
+  </header>
+
+  <div class="note note--risk">
+    <p class="note__title">Read this once before you start</p>
+    <p>
+      The call software is tested and works — two browsers complete a call with video both ways.
+      But <strong>none of it has ever run on a Raspberry Pi</strong>. The camera, the speakerphone,
+      the kiosk and the HTTPS setup are all unproven on real hardware. That is what today is for.
+    </p>
+    <p>
+      So: don't debug past a time-box. Every block below has an escape hatch, and taking it is
+      the correct move, not a compromise. The goal is a call with your family by 17:00, not a
+      perfect system.
+    </p>
+  </div>
+
+  <div class="sectionhead">
+    <h2>The night before</h2>
+    <span class="aside">~30 min · do not skip</span>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">Tonight</span><span class="step__dur">30 min</span></div>
+    <div>
+      <div class="card">
+        <h3>Prep, so tomorrow starts at 09:00 and not at 11:00</h3>
+        <p class="goal">Goal: a flashed card, three devices on one tailnet, and every part physically in hand.</p>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="p1"><span>Flash the microSD with <strong>Raspberry Pi Imager</strong> → Raspberry Pi OS <strong>64-bit with desktop</strong> (Bookworm). The desktop version is required — the kiosk needs a compositor.</span></label></li>
+          <li><label class="task"><input type="checkbox" id="p2"><span>In the Imager's ⚙︎ settings, before writing: hostname <span class="inline">robot</span>, SSH enabled with your public key, Wi-Fi SSID and password, locale.</span></label></li>
+          <li><label class="task"><input type="checkbox" id="p3"><span>Install Tailscale on the iPhone and the MacBook, signed into the same tailnet.</span></label></li>
+          <li><label class="task"><input type="checkbox" id="p4"><span>In the Tailscale admin console → DNS, enable <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>. Miss this and the iPhone refuses camera access at 11:30.</span></label></li>
+          <li><label class="task"><input type="checkbox" id="p5"><span>In hand: 5V/5A USB-C PSU, Active Cooler (fitted), camera ribbon, USB speakerphone, 7" display and its cable.</span></label></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="sectionhead">
+    <h2>Build day</h2>
+    <span class="aside">09:00 → 17:00</span>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">09:00</span><span class="step__dur">30 min</span></div>
+    <div>
+      <div class="card">
+        <h3>Boot and get in</h3>
+        <p class="goal">Goal: an SSH session and VS Code both talking to the Pi.</p>
+        <div class="cmd"><pre><code>ssh &lt;user&gt;@robot.local
+sudo apt update &amp;&amp; sudo apt full-upgrade -y</code></pre></div>
+        <p>Then connect VS Code → Remote-SSH → <span class="inline">robot.local</span>, and clone the repo onto the Pi:</p>
+        <div class="cmd"><pre><code>git clone https://github.com/bloomgardenco/telepresence-head
+cd telepresence-head</code></pre></div>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="a1"><span>SSH session open</span></label></li>
+          <li><label class="task"><input type="checkbox" id="a2"><span>System updated</span></label></li>
+          <li><label class="task"><input type="checkbox" id="a3"><span>Repo cloned on the Pi</span></label></li>
+        </ul>
+        <div class="branch">
+          <p class="branch__title">If robot.local doesn't resolve</p>
+          <p>Check your router's DHCP leases for the Pi's IP and SSH to it directly. If the Pi never joined Wi-Fi at all, re-flash with the Imager settings double-checked — that's a 10-minute fix and faster than debugging it.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">09:30</span><span class="step__dur">30 min</span></div>
+    <div>
+      <div class="card">
+        <h3>Tailscale on the Pi</h3>
+        <p class="goal">Goal: all three devices on one tailnet, so the Pi is reachable from anywhere.</p>
+        <div class="cmd"><pre><code>curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up          # follow the login URL it prints
+tailscale status           # iPhone + MacBook + robot all listed?</code></pre></div>
+        <p>From the MacBook, <span class="inline">ssh &lt;user&gt;@robot</span> now works over the tailnet from anywhere.</p>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="b1"><span>Tailscale installed and logged in</span></label></li>
+          <li><label class="task"><input type="checkbox" id="b2"><span>All three devices visible in <span class="inline">tailscale status</span></span></label></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">10:00</span><span class="step__dur">1 hr</span></div>
+    <div>
+      <div class="card">
+        <h3>Hardware smoke test</h3>
+        <p class="goal">Goal: prove every physical part before any app code runs. Two minutes of script that saves hours of ambiguity.</p>
+        <div class="cmd"><pre><code>./setup/smoke-test.sh</code></pre></div>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="c1"><span>Camera preview appears on the 7" display — that's camera, ribbon and display all proven in one shot</span></label></li>
+          <li><label class="task"><input type="checkbox" id="c2"><span>You hear your own 3-second recording through the speakerphone — audio in and out both work</span></label></li>
+          <li><label class="task"><input type="checkbox" id="c3"><span><span class="inline">throttled=0x0</span> — the power supply is adequate</span></label></li>
+        </ul>
+        <p style="margin-top:1rem"><strong>Then the single biggest risk of the day.</strong> On the Pi's own desktop (attached display or VNC), open Chromium and visit the WebRTC camera test page — does video appear?</p>
+        <div class="cmd"><pre><code>https://webrtc.github.io/samples/src/content/getusermedia/gum/</code></pre></div>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="c4"><span>Chromium shows live camera video</span></label></li>
+        </ul>
+        <div class="branch">
+          <p class="branch__title">If Chromium sees no camera — 10 minute time-box, then run this</p>
+          <p>Chromium doesn't always pick up the CSI camera through libcamera. Don't fight it. This builds a virtual webcam that Chromium treats as an ordinary USB device, and it's a solved problem the moment you run it:</p>
+          <div class="cmd"><pre><code>./setup/camera-fallback.sh install</code></pre></div>
+          <p style="margin-top:.6rem">Chromium will then list a camera called <span class="inline">PiCam</span>. Move on.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">11:00</span><span class="step__dur">30 min</span></div>
+    <div>
+      <div class="card">
+        <h3>Install the app</h3>
+        <p class="goal">Goal: the signaling service running, the kiosk armed, and HTTPS live on your tailnet name.</p>
+        <div class="cmd"><pre><code>./setup/setup.sh</code></pre></div>
+        <p>One script, safe to re-run. It installs Node 22, the npm dependency, the signaling service under systemd, the Chromium kiosk autostart, disables screen blanking, and runs <span class="inline">tailscale serve</span> to put a real Let's Encrypt certificate on the tailnet name.</p>
+        <p>Verify both of these before moving on:</p>
+        <div class="cmd"><pre><code>systemctl status telepresence-signal   # active (running)
+tailscale serve status                 # :443 -> 3000</code></pre></div>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="d1"><span>Signaling service is active</span></label></li>
+          <li><label class="task"><input type="checkbox" id="d2"><span><span class="inline">tailscale serve status</span> shows 443 forwarding to 3000</span></label></li>
+          <li><label class="task"><input type="checkbox" id="d3"><span>Noted the iPhone URL the script prints at the end</span></label></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">11:30</span><span class="step__dur">2 hrs</span></div>
+    <div>
+      <div class="card">
+        <h3>The first call</h3>
+        <p class="goal">Goal: two-way video before lunch. Budget an hour for papercuts here — this block always takes longer than it looks.</p>
+        <p>On the Pi's Chromium, open the robot side. It should settle on <em>"Waiting for a call…"</em>:</p>
+        <div class="cmd"><pre><code>http://localhost:3000/?role=robot</code></pre></div>
+        <p>Then on the iPhone in Safari, open your tailnet URL, tap <strong>Join call</strong>, and grant camera and microphone:</p>
+        <div class="cmd"><pre><code>https://robot.&lt;tailnet&gt;.ts.net</code></pre></div>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="e1"><span>You see the lab on your phone</span></label></li>
+          <li><label class="task"><input type="checkbox" id="e2"><span>You see your own face on the 7" display</span></label></li>
+          <li><label class="task"><input type="checkbox" id="e3"><span>Audio works both directions</span></label></li>
+        </ul>
+        <div class="branch">
+          <p class="branch__title">The four papercuts to expect, in order of likelihood</p>
+          <ul>
+            <li><strong>No audio out of the Pi.</strong> The default sink is wrong. Right-click the desktop volume icon, or run <span class="inline">wpctl status</span> to find the speakerphone's sink id and then <span class="inline">wpctl set-default &lt;id&gt;</span>.</li>
+            <li><strong>iPhone shows video but no sound.</strong> iOS needs a real tap before it will play audio — leave the call and rejoin with the Join button.</li>
+            <li><strong>Stuck on "Waiting".</strong> The two sides aren't in the same room. Watch the service log: <span class="inline">journalctl -u telepresence-signal -f</span>.</li>
+            <li><strong>Connected but the video is black.</strong> Another process still holds the camera — close the getUserMedia test tab from 10:00.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">13:30</span><span class="step__dur">1.5 hrs</span></div>
+    <div>
+      <div class="card">
+        <h3>Make it a product</h3>
+        <p class="goal">Goal: zero-touch from power-on. This is the moment it stops being a project.</p>
+        <div class="cmd"><pre><code>sudo reboot</code></pre></div>
+        <p><strong>The acceptance test:</strong> with no keyboard attached, the Pi boots straight into a fullscreen <em>"Waiting for a call…"</em>. Then call it from the iPhone and watch it answer itself.</p>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="f1"><span>Boots to fullscreen waiting screen with no keyboard attached</span></label></li>
+          <li><label class="task"><input type="checkbox" id="f2"><span>Answers a call from the iPhone with nobody touching the Pi</span></label></li>
+        </ul>
+        <div class="branch">
+          <p class="branch__title">If the kiosk doesn't launch</p>
+          <p>Confirm <span class="inline">~/.config/autostart/telepresence-kiosk.desktop</span> exists, then run its <span class="inline">Exec=</span> line by hand in a terminal on the Pi — the error it prints is the answer.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">15:00</span><span class="step__dur">1.5 hrs</span></div>
+    <div>
+      <div class="card">
+        <h3>Tune it</h3>
+        <p class="goal">Goal: a ten-minute call that stays cool, sounds clean and doesn't stutter.</p>
+        <p>Run a real ten-minute call while watching temperature and load. The Pi 5 has no hardware video encoder, so it is doing this in software — keep it under about 80°C.</p>
+        <div class="cmd"><pre><code>vcgencmd measure_temp
+htop</code></pre></div>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="g1"><span>Ten-minute call held under ~80°C</span></label></li>
+          <li><label class="task"><input type="checkbox" id="g2"><span>Echo check: have the far end talk over you</span></label></li>
+        </ul>
+        <div class="branch">
+          <p class="branch__title">Two dials, if you need them</p>
+          <ul>
+            <li><strong>They hear echo or artifacts.</strong> Two echo cancellers are fighting — the browser's and the speakerphone's. In <span class="inline">public/call.js</span> set <span class="inline">echoCancellation: false</span> for the robot side and reload; the hardware one takes over.</li>
+            <li><strong>Video stutters.</strong> Drop <span class="inline">MAX_VIDEO_BITRATE</span> in the same file to <span class="inline">1_000_000</span>.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">16:30</span><span class="step__dur">30 min</span></div>
+    <div>
+      <div class="card">
+        <h3>The real test</h3>
+        <p class="goal">Goal: prove the remote path, not your living room Wi-Fi.</p>
+        <p>Turn Wi-Fi <strong>off</strong> on the iPhone so it's on LTE, and call the robot. This is the only test that exercises the whole thing — Tailscale's NAT traversal, a genuinely remote network, the real bitrate. Everything before this was on your own LAN.</p>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="h1"><span>Call connects over LTE with Wi-Fi off</span></label></li>
+          <li><label class="task"><input type="checkbox" id="h2"><span>Added to Home Screen in Safari (Share → Add to Home Screen) — it gets an icon and opens fullscreen</span></label></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step__rail"><span class="step__time">17:00</span><span class="step__dur">—</span></div>
+    <div>
+      <div class="card">
+        <h3>Call your family</h3>
+        <p class="goal">That was the whole point.</p>
+        <ul class="tasks">
+          <li><label class="task"><input type="checkbox" id="i1"><span>Done</span></label></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="sectionhead">
+    <h2>No hardware yet?</h2>
+    <span class="aside">2 min · laptop only</span>
+  </div>
+
+  <div class="card">
+    <h3>Run the whole thing on your Mac</h3>
+    <p class="goal">Everything except the Pi-specific parts — and it's exactly what the automated test drives, so it's known to work.</p>
+    <div class="cmd"><pre><code>git clone https://github.com/bloomgardenco/telepresence-head
+cd telepresence-head/server &amp;&amp; npm install &amp;&amp; node server.js</code></pre></div>
+    <p>Then open these in two tabs and call yourself with the laptop webcam:</p>
+    <div class="cmd"><pre><code>http://localhost:3000/?role=robot
+http://localhost:3000/?role=remote</code></pre></div>
+    <p>To bring the iPhone into it, you need HTTPS, which means running <span class="inline">tailscale serve 3000</span> on the Mac. That's a genuine dry run of the entire remote path, minus the robot.</p>
+  </div>
+
+  <div class="sectionhead">
+    <h2>Quick reference</h2>
+    <span class="aside">when something misbehaves</span>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>What you want</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td>Signaling logs, live</td><td><code>journalctl -u telepresence-signal -f</code></td></tr>
+        <tr><td>Restart signaling</td><td><code>sudo systemctl restart telepresence-signal</code></td></tr>
+        <tr><td>Is the camera detected?</td><td><code>rpicam-hello --list-cameras</code></td></tr>
+        <tr><td>Audio devices and default sink</td><td><code>wpctl status</code></td></tr>
+        <tr><td>Temperature</td><td><code>vcgencmd measure_temp</code></td></tr>
+        <tr><td>Power and throttling flags</td><td><code>vcgencmd get_throttled</code></td></tr>
+        <tr><td>Is HTTPS up on the tailnet?</td><td><code>tailscale serve status</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note" style="margin-top:1.75rem">
+    <p class="note__title">Break-glass fallback</p>
+    <p>
+      If the day goes sideways and you still want a call tonight: kiosk-load a
+      <a href="https://vdo.ninja" target="_blank" rel="noopener">VDO.Ninja</a> room URL on both ends.
+      Ten minutes, works today, and you can replace it later. Shipping something beats debugging everything.
+    </p>
+  </div>
+
+  <p class="footer">
+    Built from <span class="inline">docs/RUNBOOK.md</span> in bloomgardenco/telepresence-head.
+    Progress is stored in this browser only.
+  </p>
+
+</div>
+
+<script>
+  (function () {
+    var KEY = 'tph-buildday-v1';
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.task input[type="checkbox"]'));
+    var fill = document.getElementById('meterFill');
+    var label = document.getElementById('meterLabel');
+
+    function load() {
+      var saved;
+      try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { saved = {}; }
+      boxes.forEach(function (b) { if (saved[b.id]) b.checked = true; });
+    }
+
+    function save() {
+      var state = {};
+      boxes.forEach(function (b) { if (b.checked) state[b.id] = 1; });
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode — page still works */ }
+    }
+
+    function paint() {
+      var done = boxes.filter(function (b) { return b.checked; }).length;
+      var pct = boxes.length ? Math.round((done / boxes.length) * 100) : 0;
+      fill.style.width = pct + '%';
+      label.textContent = done + ' / ' + boxes.length + ' done';
+    }
+
+    boxes.forEach(function (b) {
+      b.addEventListener('change', function () { save(); paint(); });
+    });
+
+    document.getElementById('btnReset').addEventListener('click', function () {
+      if (!confirm('Clear every check on this page?')) return;
+      boxes.forEach(function (b) { b.checked = false; });
+      save();
+      paint();
+    });
+
+    // Copy buttons on every command block.
+    Array.prototype.forEach.call(document.querySelectorAll('.cmd'), function (block) {
+      var pre = block.querySelector('pre');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'copy';
+      btn.textContent = 'Copy';
+      btn.addEventListener('click', function () {
+        // Strip trailing comments so a paste doesn't carry our annotations.
+        var text = pre.innerText.split('\n').map(function (line) {
+          return line.replace(/\s{2,}#.*$/, '');
+        }).join('\n').trim();
+        var done = function () {
+          btn.textContent = 'Copied';
+          btn.setAttribute('data-done', '1');
+          setTimeout(function () { btn.textContent = 'Copy'; btn.removeAttribute('data-done'); }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, function () { btn.textContent = 'Failed'; });
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) { btn.textContent = 'Failed'; }
+          document.body.removeChild(ta);
+        }
+      });
+      block.appendChild(btn);
+    });
+
+    load();
+    paint();
+  })();
+</script>
+</body>
+</html>

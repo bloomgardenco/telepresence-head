@@ -3,6 +3,11 @@
 Work top to bottom. Each block has a **goal**, the **commands**, and an
 **if it fails** branch. Don't debug past a time-box — take the branch.
 
+> On build day, open [`build-day.html`](build-day.html) in a browser instead:
+> the same procedure with tickable boxes that remember where you got to, and a
+> copy button on every command. This file stays the source of truth — edit it
+> first, then carry the change across.
+
 ---
 
 ## Friday night (at home, ~30 min)
