@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Telepresence Kiosk
+Comment=Fullscreen Chromium joined to the family room as the robot
+# localhost is a secure context, so getUserMedia works without the tailnet URL.
+# --use-fake-ui-for-media-stream auto-grants cam/mic (page is only reachable
+# on this machine + tailnet). Autoplay flag lets the caller's audio start
+# without a click — there is no one at the robot to click.
+Exec=chromium-browser --kiosk --noerrdialogs --disable-infobars --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required --disable-session-crashed-bubble http://localhost:3000/?role=robot
+X-GNOME-Autostart-enabled=true
