@@ -37,6 +37,18 @@ let pc = null;
 let localStream = null;
 let control = null;
 
+// ICE candidates routinely arrive before the description that gives them
+// context — the offerer starts trickling as soon as it sets its local
+// description, which is before the answerer has applied the offer. Applying
+// one early throws, so hold them here and flush once a remote description
+// lands. Dropping them is a silent failure that presents as a hung call.
+let pendingCandidates = [];
+
+// Signal handling is serialized: setRemoteDescription and createAnswer
+// suspend at their awaits, and two messages interleaving through the
+// negotiation state machine is how you get an InvalidStateError.
+let signalQueue = Promise.resolve();
+
 function setStatus(msg) {
   statusEl.textContent = msg;
   overlay.classList.remove('hidden');
@@ -53,15 +65,16 @@ function connectSignaling() {
 
   ws.onopen = () => setStatus(ROLE === 'robot' ? 'Waiting for a call…' : 'Waiting for the robot…');
 
-  ws.onmessage = async (ev) => {
+  // Every message runs through the queue so setup, signals and teardown stay
+  // in arrival order even though each of them awaits.
+  ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'ready') {
-      await startPeer();
+      enqueue(() => startPeer());
     } else if (msg.type === 'peer-left') {
-      setStatus('Other side left.');
-      teardownPeer();
+      enqueue(() => { setStatus('Other side left.'); teardownPeer(); });
     } else if (msg.type === 'signal') {
-      await handleSignal(msg.data);
+      enqueue(() => applySignal(msg.data));
     }
   };
 
@@ -119,17 +132,43 @@ async function startPeer() {
   }
 }
 
-async function handleSignal(data) {
+function enqueue(task) {
+  signalQueue = signalQueue.then(task).catch((e) => console.warn('signaling task failed', e));
+  return signalQueue;
+}
+
+async function applySignal(data) {
   if (!pc) return;
+  const self = pc;
   if (data.sdp) {
-    await pc.setRemoteDescription(data.sdp);
+    await self.setRemoteDescription(data.sdp);
+    if (pc !== self) return; // torn down while we were awaiting
+    await flushCandidates(self);
     if (data.sdp.type === 'offer') {
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      sendSignal({ sdp: pc.localDescription });
+      const answer = await self.createAnswer();
+      await self.setLocalDescription(answer);
+      if (pc !== self) return;
+      sendSignal({ sdp: self.localDescription });
     }
   } else if (data.candidate) {
-    try { await pc.addIceCandidate(data.candidate); } catch (e) { console.warn('ICE add failed', e); }
+    // remoteDescription is the gate: before it exists the candidate has
+    // nothing to attach to.
+    if (self.remoteDescription) await addCandidate(self, data.candidate);
+    else pendingCandidates.push(data.candidate);
+  }
+}
+
+async function flushCandidates(target) {
+  const queued = pendingCandidates;
+  pendingCandidates = [];
+  for (const candidate of queued) await addCandidate(target, candidate);
+}
+
+async function addCandidate(target, candidate) {
+  try {
+    await target.addIceCandidate(candidate);
+  } catch (e) {
+    console.warn('ICE add failed', e);
   }
 }
 
@@ -145,6 +184,7 @@ async function capVideoBitrate() {
 function teardownPeer() {
   if (pc) { pc.close(); pc = null; }
   control = null;
+  pendingCandidates = []; // stale candidates belong to the dead connection
   remoteVideo.srcObject = null;
 }
 

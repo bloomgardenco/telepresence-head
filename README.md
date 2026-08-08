@@ -54,7 +54,9 @@ Full detail, failure branches, and time-boxes: [`docs/RUNBOOK.md`](docs/RUNBOOK.
 - The Pi loads the page from `http://localhost:3000` (a secure context, so
   `getUserMedia` works); the iPhone needs real HTTPS, which `tailscale serve`
   provides with a Let's Encrypt cert on the tailnet name.
-- The remote peer always creates the offer; the robot answers. The kiosk
+- The remote peer always creates the offer; the robot answers. Signaling
+  messages are applied through a serial queue, and ICE candidates that arrive
+  ahead of their description are buffered rather than dropped. The kiosk
   recovers by reloading itself; the iPhone shows a Reconnect button (iOS
   needs a fresh gesture for audio anyway).
 - Later phases (servos, face/voice tracking, navigation) live in a Python
