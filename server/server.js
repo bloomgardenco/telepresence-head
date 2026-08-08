@@ -28,7 +28,9 @@ const server = http.createServer((req, res) => {
   let file = urlPath === '/' ? '/index.html' : urlPath;
   file = path.normalize(file).replace(/^(\.\.[/\\])+/, '');
   const full = path.join(PUBLIC_DIR, file);
-  if (!full.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
+  // Compare against PUBLIC_DIR + separator; a bare startsWith would also
+  // admit a sibling directory whose name merely begins with "public".
+  if (full !== PUBLIC_DIR && !full.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(full, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream' });
