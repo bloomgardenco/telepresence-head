@@ -500,7 +500,7 @@
       <div class="card">
         <h3>Boot and get in</h3>
         <p class="goal">Goal: an SSH session and VS Code both talking to the Pi.</p>
-        <div class="cmd"><pre><code>ssh &lt;user&gt;@robot.local
+        <div class="cmd"><pre><code>ssh beltomi@robot.local
 sudo apt update &amp;&amp; sudo apt full-upgrade -y</code></pre></div>
         <p>Then connect VS Code → Remote-SSH → <span class="inline">robot.local</span>, and clone the repo onto the Pi:</p>
         <div class="cmd"><pre><code>git clone https://github.com/bloomgardenco/telepresence-head
@@ -527,7 +527,7 @@ cd telepresence-head</code></pre></div>
         <div class="cmd"><pre><code>curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up          # follow the login URL it prints
 tailscale status           # iPhone + MacBook + robot all listed?</code></pre></div>
-        <p>From the MacBook, <span class="inline">ssh &lt;user&gt;@robot</span> now works over the tailnet from anywhere.</p>
+        <p>From the MacBook, <span class="inline">ssh beltomi@robot</span> now works over the tailnet from anywhere.</p>
         <ul class="tasks">
           <li><label class="task"><input type="checkbox" id="b1"><span>Tailscale installed and logged in</span></label></li>
           <li><label class="task"><input type="checkbox" id="b2"><span>All three devices visible in <span class="inline">tailscale status</span></span></label></li>
@@ -571,6 +571,7 @@ tailscale status           # iPhone + MacBook + robot all listed?</code></pre></
         <p class="goal">Goal: the signaling service running, the kiosk armed, and HTTPS live on your tailnet name.</p>
         <div class="cmd"><pre><code>./setup/setup.sh</code></pre></div>
         <p>One script, safe to re-run. It installs Node 22, the npm dependency, the signaling service under systemd, the Chromium kiosk autostart, disables screen blanking, and runs <span class="inline">tailscale serve</span> to put a real Let's Encrypt certificate on the tailnet name.</p>
+        <p><strong>Run it as <span class="inline">beltomi</span> — not with <span class="inline">sudo</span>.</strong> The script reads the account from <span class="inline">whoami</span> and bakes it into both the systemd unit and the kiosk autostart. Under sudo that becomes <span class="inline">root</span>, everything installs against the wrong account, and the symptom doesn't appear until the kiosk fails to launch at 13:30. It calls sudo itself where it needs to.</p>
         <p>Verify both of these before moving on:</p>
         <div class="cmd"><pre><code>systemctl status telepresence-signal   # active (running)
 tailscale serve status                 # :443 -> 3000</code></pre></div>

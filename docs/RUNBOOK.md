@@ -22,7 +22,7 @@ Work top to bottom. Each block has a **goal**, the **commands**, and an
 
 ```bash
 # from the MacBook
-ssh <user>@robot.local
+ssh beltomi@robot.local
 sudo apt update && sudo apt full-upgrade -y
 ```
 Connect VS Code → Remote-SSH → `robot.local`. Clone this repo onto the Pi.
@@ -36,7 +36,7 @@ curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up          # follow the login URL
 tailscale status           # iPhone + MacBook + robot all listed?
 ```
-From the MacBook: `ssh <user>@robot` over the tailnet now works from anywhere.
+From the MacBook: `ssh beltomi@robot` over the tailnet now works from anywhere.
 
 ## 10:00 — Hardware smoke test  *(goal: prove every part before writing/running app code)*
 
@@ -61,6 +61,8 @@ open Chromium on the Pi → `https://webrtc.github.io/samples/src/content/getuse
 ./setup/setup.sh
 ```
 This installs Node deps, the signaling service (systemd), the Chromium kiosk autostart, disables screen blanking, and runs `tailscale serve --bg 3000` (HTTPS with a real certificate, tailnet-only).
+
+**Run it as `beltomi`, not with `sudo`.** The script reads the account from `whoami` and bakes it into the systemd unit and the kiosk autostart; under sudo that becomes `root` and the kiosk silently fails to launch at 13:30. It calls `sudo` itself where it needs to.
 
 Verify: `systemctl status telepresence-signal` is active; `tailscale serve status` shows 443 → 3000.
 
